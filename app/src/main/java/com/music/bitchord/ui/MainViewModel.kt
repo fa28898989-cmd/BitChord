@@ -1316,6 +1316,51 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
+     * [removeFromPlaylist] for a selection: one request per fifty tracks, and
+     * every removed row taken out from under the reader in one go. A track
+     * without a per-entry id is left alone — it has nothing to be removed by.
+     */
+    fun removeSongsFromPlaylist(
+        browseId: String,
+        songs: List<Song>,
+        onResult: (removed: Int, failed: Int) -> Unit = { _, _ -> },
+    ) {
+        val entries = songs.mapNotNull { song -> song.setVideoId?.let { id -> id to song.videoId } }
+        if (entries.isEmpty() || !requireSignIn()) return
+        val playlistId = browseId.removePrefix("VL")
+        viewModelScope.launch {
+            var removed = 0
+            var failed = 0
+            for (chunk in entries.chunked(50)) {
+                YtMusicRepository.removeFromPlaylist(playlistId, chunk).fold(
+                    onSuccess = {
+                        libraryStale = true
+                        val gone = chunk.mapTo(HashSet()) { it.first }
+                        _detailStack.value = _detailStack.value.map { page ->
+                            val current = (page.songs as? UiState.Success)?.data
+                            if (page.browseId != browseId || current == null) {
+                                page
+                            } else {
+                                page.copy(
+                                    songs = UiState.Success(
+                                        current.filterNot { row ->
+                                            val id = row.setVideoId
+                                            id != null && id in gone
+                                        },
+                                    ),
+                                )
+                            }
+                        }
+                        removed += chunk.size
+                    },
+                    onFailure = { failed += chunk.size },
+                )
+            }
+            onResult(removed, failed)
+        }
+    }
+
+    /**
      * Adds one of [DetailPage.suggestedSongs] to the playlist it was suggested
      * for: out of that section, and into the track list above it.
      *
