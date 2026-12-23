@@ -20,6 +20,10 @@ jobs:
           keytool -genkeypair -keystore bitchord-release.jks -alias key0 -keyalg RSA -keysize 2048 -validity 10000 -storepass android123 -keypass android123 -dname "CN=BitChord"
           printf "storeFile=bitchord-release.jks\nstorePassword=android123\nkeyAlias=key0\nkeyPassword=android123\n" > keystore.properties
 
+      - name: Build arm64 only
+        run: |
+          sed -i 's/include("armeabi-v7a", "arm64-v8a", "x86_64")/include("arm64-v8a")/; s/isUniversalApk = true/isUniversalApk = false/' app/build.gradle.kts
+
       - run: chmod +x gradlew
 
       - run: ./gradlew :app:assembleProdRelease
