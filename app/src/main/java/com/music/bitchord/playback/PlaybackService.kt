@@ -2009,7 +2009,7 @@ class PlaybackService : MediaLibraryService() {
         controller.start()
 
         val initialSessionPlayer = newSessionPlayer(exoPlayer, controller)
-        val facade = StableSessionPlayer(initialSessionPlayer)
+        val facade = StableSessionPlayer(initialSessionPlayer, context = this)
         sessionFacade = facade
         mediaSession = MediaLibrarySession.Builder(
             this,
@@ -2070,7 +2070,7 @@ class PlaybackService : MediaLibraryService() {
         if (facade != null) {
             facade.switchTo(next)
         } else {
-            val replacement = StableSessionPlayer(next)
+            val replacement = StableSessionPlayer(next, context = this)
             sessionFacade = replacement
             mediaSession?.player = replacement
         }

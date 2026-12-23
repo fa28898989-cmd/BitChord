@@ -9,6 +9,7 @@
  */
 package com.music.bitchord.playback
 
+import android.content.Context
 import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -39,7 +40,12 @@ import com.google.common.util.concurrent.ListenableFuture
 internal class StableSessionPlayer(
     initial: Player,
     looper: Looper = Looper.getMainLooper(),
+    context: Context? = null,
 ) : SimpleBasePlayer(looper) {
+
+    private val localArtwork = context?.let {
+        LocalArtwork(it) { if (!released) invalidateState() }
+    }
 
     @Volatile private var delegate: Player = initial
     @Volatile private var released = false
@@ -110,7 +116,7 @@ internal class StableSessionPlayer(
             .setPlaylist(
                 if (timeline.isEmpty) timeline else QueueOrderTimeline(timeline),
                 p.currentTracks,
-                p.mediaMetadata,
+                localArtwork?.forSession(p.mediaMetadata) ?: p.mediaMetadata,
             )
             .setPlaylistMetadata(p.playlistMetadata)
             .setCurrentMediaItemIndex(p.currentMediaItemIndex)
