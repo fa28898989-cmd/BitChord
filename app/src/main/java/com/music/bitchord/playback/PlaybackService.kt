@@ -2355,7 +2355,7 @@ class PlaybackService : MediaLibraryService() {
         controller.start()
 
         val initialSessionPlayer = newSessionPlayer(exoPlayer, controller)
-        val facade = StableSessionPlayer(initialSessionPlayer, artwork = ::squareStills, shownParameters = ::carSpeed, reportOwnJumps = { !inCar })
+        val facade = StableSessionPlayer(initialSessionPlayer, artwork = ::squareStills, shownParameters = ::carSpeed, reportOwnJumps = { !inCar }, context = this)
         sessionFacade = facade
         StableSessionPlayer.running = facade
         mediaSession = MediaLibrarySession.Builder(
@@ -2432,7 +2432,7 @@ class PlaybackService : MediaLibraryService() {
         if (facade != null) {
             facade.switchTo(next)
         } else {
-            val replacement = StableSessionPlayer(next, artwork = ::squareStills, shownParameters = ::carSpeed, reportOwnJumps = { !inCar })
+            val replacement = StableSessionPlayer(next, artwork = ::squareStills, shownParameters = ::carSpeed, reportOwnJumps = { !inCar }, context = this)
             sessionFacade = replacement
             StableSessionPlayer.running = replacement
             mediaSession?.player = replacement
@@ -4154,6 +4154,9 @@ class PlaybackService : MediaLibraryService() {
 
     private fun applyBoundedContextTopUp() {
         val exoPlayer = player ?: return
+        // A queue the listener has just emptied stays empty rather than being
+        // topped back up from the context it came from.
+        if (exoPlayer.mediaItemCount == 0) return
         val window = boundedContextWindow ?: return
         val snapshot = boundedContextRegistry.snapshot() ?: return
         if (snapshot.contextToken != boundedContextToken) return
@@ -7351,6 +7354,9 @@ class PlaybackService : MediaLibraryService() {
     /** Capture logical state and only the materialized bounded projection. */
     private fun saveBoundedContextSnapshot(player: ExoPlayer, immediately: Boolean = false) {
         if (ListenTogether.state.value.inParty) return
+        // An emptied queue has no current item to snapshot, and the clamp below
+        // is an error on an empty range. See [saveQueueSnapshot].
+        if (player.mediaItemCount == 0) return
         val window = boundedContextWindow ?: return
         val context = boundedContextRegistry.snapshot() ?: return
         val source = boundedContextSource ?: return
