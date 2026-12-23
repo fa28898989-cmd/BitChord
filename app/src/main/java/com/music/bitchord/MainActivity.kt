@@ -6820,221 +6820,6 @@ private fun UpdateDialogHost(
         notes = update.notes,
         hazeState = hazeState,
         // A download in progress keeps running behind the closed
-
-/**
- * Adds a track to one of the offline player's playlists, or starts a new one.
- * Lives outside [BitChordApp] for the JVM's limit on a method's size.
- */
-@Composable
-private fun OfflinePlaylistPicker(
-    target: Song?,
-    offlinePlaylists: List<OfflinePlaylist>,
-    showQueueNotice: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    val choices = remember(offlinePlaylists) {
-        offlinePlaylists.map { playlist ->
-            UserPlaylist(
-                playlistId = playlist.id,
-                title = playlist.title,
-                subtitle = context.resources.getQuantityString(
-                    R.plurals.song_count_plural,
-                    playlist.songs.size,
-                    playlist.songs.size,
-                ),
-                thumbnailUrl = playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl }
-                    .takeUnless { playlist.isLiked },
-            )
-        }
-    }
-    PlaylistPickerSheet(
-        playlists = choices,
-        loading = false,
-        song = target,
-        startCreating = target == null,
-        offline = true,
-        onDismiss = onDismiss,
-        onAdd = { picked ->
-            target?.let { song ->
-                val result = OfflinePlaylists.add(picked.mapTo(HashSet()) { it.playlistId }, listOf(song))
-                showQueueNotice(
-                    when {
-                        result.added > 1 -> context.resources.getQuantityString(
-                            R.plurals.added_to_playlists_notice, result.added, result.added,
-                        )
-                        result.added == 1 -> context.getString(R.string.song_added_to_playlist)
-                        result.alreadyThere > 0 -> context.getString(R.string.song_already_in_playlist)
-                        else -> context.getString(R.string.failed)
-                    },
-                )
-            }
-        },
-        onCreate = { title, _ ->
-            OfflinePlaylists.create(title, listOfNotNull(target))
-            if (target != null) showQueueNotice(context.getString(R.string.song_added_to_playlist))
-        },
-    )
-}
-
-/**
- * The tracks a selection has sent to a playlist picker: the account's, or the
- * offline player's. Kept out of [BitChordApp], which is close to the JVM's
- * limit on a method's size.
- */
-private class SelectionTargets(private val viewModel: MainViewModel) {
-    var playlist by mutableStateOf<List<Song>>(emptyList())
-    var offline by mutableStateOf<List<Song>>(emptyList())
-
-    /**
-     * Opens the playlist picker over a selection. Tracks that are files on this
-     * device go to the offline player's playlists, as a single track's menu
-     * sends them; everything else goes to the account's.
-     */
-    val add: (List<Song>) -> Unit = { songs ->
-        val isDeviceFile: (Song) -> Boolean = { song ->
-            song.localUri != null &&
-                (song.videoId.startsWith("content://") || song.videoId.startsWith("file://"))
-        }
-        val streamable = songs.filterNot(isDeviceFile)
-        when {
-            songs.isEmpty() -> Unit
-            streamable.isEmpty() -> offline = songs
-            else -> {
-                viewModel.loadPlaylists()
-                playlist = streamable
-            }
-        }
-    }
-}
-
-/**
- * The playlist pickers a track selection opens: the account's playlists, or the
- * offline player's. Lives outside [BitChordApp] because that function is close
- * to the JVM's limit on a method's size, and this is more than it can spare.
- */
-@Composable
-private fun SelectionPlaylistPickers(
-    selectionTargets: SelectionTargets,
-    viewModel: MainViewModel,
-    playlists: List<UserPlaylist>,
-    playlistsLoading: Boolean,
-    offlinePlaylists: List<OfflinePlaylist>,
-    showQueueNotice: (String) -> Unit,
-) {
-    val context = LocalContext.current
-    val playlistTargets = selectionTargets.playlist
-    val offlinePlaylistTargets = selectionTargets.offline
-    val onDismissPlaylistTargets = { selectionTargets.playlist = emptyList() }
-    val onDismissOfflineTargets = { selectionTargets.offline = emptyList() }
-    // ---- Add a selection to a playlist ----
-    if (playlistTargets.isNotEmpty()) {
-        val targets = playlistTargets
-        PlaylistPickerSheet(
-            playlists = playlists,
-            loading = playlistsLoading,
-            song = null,
-            onDismiss = onDismissPlaylistTargets,
-            onAdd = { picked ->
-                viewModel.addSongsToPlaylists(picked, targets) { added, alreadyThere, failed ->
-                    showQueueNotice(
-                        when {
-                            added > 0 -> context.getString(R.string.song_added_to_playlist)
-                            alreadyThere > 0 && failed == 0 ->
-                                context.getString(R.string.song_already_in_playlist)
-                            else -> context.getString(R.string.failed)
-                        },
-                    )
-                }
-            },
-            onCreate = { title, privacy ->
-                viewModel.createPlaylistWithVideoIds(
-                    title,
-                    privacy,
-                    targets.map { it.videoId },
-                    targets,
-                )
-            },
-        )
-    }
-
-    // ---- Add a selection to a device playlist ----
-    if (offlinePlaylistTargets.isNotEmpty()) {
-        val targets = offlinePlaylistTargets
-        val dismiss = onDismissOfflineTargets
-        val choices = remember(offlinePlaylists) {
-            offlinePlaylists.map { playlist ->
-                UserPlaylist(
-                    playlistId = playlist.id,
-                    title = playlist.title,
-                    subtitle = context.resources.getQuantityString(
-                        R.plurals.song_count_plural,
-                        playlist.songs.size,
-                        playlist.songs.size,
-                    ),
-                    thumbnailUrl = playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl }
-                        .takeUnless { playlist.isLiked },
-                )
-            }
-        }
-        PlaylistPickerSheet(
-            playlists = choices,
-            loading = false,
-            song = null,
-            offline = true,
-            onDismiss = dismiss,
-            onAdd = { picked ->
-                val result = OfflinePlaylists.add(picked.mapTo(HashSet()) { it.playlistId }, targets)
-                showQueueNotice(
-                    when {
-                        result.added > 0 -> context.getString(R.string.song_added_to_playlist)
-                        result.alreadyThere > 0 -> context.getString(R.string.song_already_in_playlist)
-                        else -> context.getString(R.string.failed)
-                    },
-                )
-            },
-            onCreate = { title, _ ->
-                OfflinePlaylists.create(title, targets)
-                showQueueNotice(context.getString(R.string.song_added_to_playlist))
-            },
-        )
-    }
-}
-
-/**
- * What the Select button's bar does on an album or playlist page. Outside
- * [BitChordApp] for the same reason as [SelectionPlaylistPickers].
- */
-@Composable
-private fun detailSelectionFor(
-    page: DetailPage,
-    viewModel: MainViewModel,
-    onDownload: (List<Song>) -> Unit,
-    onAddToPlaylist: (List<Song>) -> Unit,
-): DetailSelection {
-    // Read off the observable map so the trash can appears once the page's
-    // ownership answer arrives.
-    val ownedForSelection by viewModel.playlistOwned.collectAsStateWithLifecycle()
-    val editablePage = if (ownedForSelection[page.browseId] == true) {
-        viewModel.editablePlaylist(page.browseId)
-    } else {
-        null
-    }
-    val removeSelected: ((List<Song>) -> Unit)? = when {
-        editablePage != null -> ({ chosen: List<Song> ->
-            viewModel.removeSongsFromPlaylist(editablePage.browseId, chosen)
-        })
-        OfflinePlaylists.isOfflinePlaylist(page.browseId) -> ({ chosen: List<Song> ->
-            chosen.forEach { OfflinePlaylists.remove(page.browseId, it) }
-        })
-        else -> null
-    }
-    return DetailSelection(
-        onDownload = onDownload,
-        onAddToPlaylist = onAddToPlaylist,
-        onRemoveFromPlaylist = removeSelected,
-    )
-}
         // sheet — only the sheet itself goes away. The top bar's
         // update icon reopens it onto whatever state it reached.
         onDismiss = onClose,
@@ -7267,3 +7052,218 @@ private fun homeSectionsFor(
         add(HomeSectionPref(HomeLayout.FIND_YOUR_MOOD, moodsTitle))
     }
 }.distinctBy { it.key }
+
+/**
+ * Adds a track to one of the offline player's playlists, or starts a new one.
+ * Lives outside [BitChordApp] for the JVM's limit on a method's size.
+ */
+@Composable
+private fun OfflinePlaylistPicker(
+    target: Song?,
+    offlinePlaylists: List<OfflinePlaylist>,
+    showQueueNotice: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val choices = remember(offlinePlaylists) {
+        offlinePlaylists.map { playlist ->
+            UserPlaylist(
+                playlistId = playlist.id,
+                title = playlist.title,
+                subtitle = context.resources.getQuantityString(
+                    R.plurals.song_count_plural,
+                    playlist.songs.size,
+                    playlist.songs.size,
+                ),
+                thumbnailUrl = playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl }
+                    .takeUnless { playlist.isLiked },
+            )
+        }
+    }
+    PlaylistPickerSheet(
+        playlists = choices,
+        loading = false,
+        song = target,
+        startCreating = target == null,
+        offline = true,
+        onDismiss = onDismiss,
+        onAdd = { picked ->
+            target?.let { song ->
+                val result = OfflinePlaylists.add(picked.mapTo(HashSet()) { it.playlistId }, listOf(song))
+                showQueueNotice(
+                    when {
+                        result.added > 1 -> context.resources.getQuantityString(
+                            R.plurals.added_to_playlists_notice, result.added, result.added,
+                        )
+                        result.added == 1 -> context.getString(R.string.song_added_to_playlist)
+                        result.alreadyThere > 0 -> context.getString(R.string.song_already_in_playlist)
+                        else -> context.getString(R.string.failed)
+                    },
+                )
+            }
+        },
+        onCreate = { title, _ ->
+            OfflinePlaylists.create(title, listOfNotNull(target))
+            if (target != null) showQueueNotice(context.getString(R.string.song_added_to_playlist))
+        },
+    )
+}
+
+/**
+ * The tracks a selection has sent to a playlist picker: the account's, or the
+ * offline player's. Kept out of [BitChordApp], which is close to the JVM's
+ * limit on a method's size.
+ */
+private class SelectionTargets(private val viewModel: MainViewModel) {
+    var playlist by mutableStateOf<List<Song>>(emptyList())
+    var offline by mutableStateOf<List<Song>>(emptyList())
+
+    /**
+     * Opens the playlist picker over a selection. Tracks that are files on this
+     * device go to the offline player's playlists, as a single track's menu
+     * sends them; everything else goes to the account's.
+     */
+    val add: (List<Song>) -> Unit = { songs ->
+        val isDeviceFile: (Song) -> Boolean = { song ->
+            song.localUri != null &&
+                (song.videoId.startsWith("content://") || song.videoId.startsWith("file://"))
+        }
+        val streamable = songs.filterNot(isDeviceFile)
+        when {
+            songs.isEmpty() -> Unit
+            streamable.isEmpty() -> offline = songs
+            else -> {
+                viewModel.loadPlaylists()
+                playlist = streamable
+            }
+        }
+    }
+}
+
+/**
+ * The playlist pickers a track selection opens: the account's playlists, or the
+ * offline player's. Lives outside [BitChordApp] because that function is close
+ * to the JVM's limit on a method's size, and this is more than it can spare.
+ */
+@Composable
+private fun SelectionPlaylistPickers(
+    selectionTargets: SelectionTargets,
+    viewModel: MainViewModel,
+    playlists: List<UserPlaylist>,
+    playlistsLoading: Boolean,
+    offlinePlaylists: List<OfflinePlaylist>,
+    showQueueNotice: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val playlistTargets = selectionTargets.playlist
+    val offlinePlaylistTargets = selectionTargets.offline
+    val onDismissPlaylistTargets = { selectionTargets.playlist = emptyList() }
+    val onDismissOfflineTargets = { selectionTargets.offline = emptyList() }
+    // ---- Add a selection to a playlist ----
+    if (playlistTargets.isNotEmpty()) {
+        val targets = playlistTargets
+        PlaylistPickerSheet(
+            playlists = playlists,
+            loading = playlistsLoading,
+            song = null,
+            onDismiss = onDismissPlaylistTargets,
+            onAdd = { picked ->
+                viewModel.addSongsToPlaylists(picked, targets) { added, alreadyThere, failed ->
+                    showQueueNotice(
+                        when {
+                            added > 0 -> context.getString(R.string.song_added_to_playlist)
+                            alreadyThere > 0 && failed == 0 ->
+                                context.getString(R.string.song_already_in_playlist)
+                            else -> context.getString(R.string.failed)
+                        },
+                    )
+                }
+            },
+            onCreate = { title, privacy ->
+                viewModel.createPlaylistWithVideoIds(
+                    title,
+                    privacy,
+                    targets.map { it.videoId },
+                    targets,
+                )
+            },
+        )
+    }
+
+    // ---- Add a selection to a device playlist ----
+    if (offlinePlaylistTargets.isNotEmpty()) {
+        val targets = offlinePlaylistTargets
+        val dismiss = onDismissOfflineTargets
+        val choices = remember(offlinePlaylists) {
+            offlinePlaylists.map { playlist ->
+                UserPlaylist(
+                    playlistId = playlist.id,
+                    title = playlist.title,
+                    subtitle = context.resources.getQuantityString(
+                        R.plurals.song_count_plural,
+                        playlist.songs.size,
+                        playlist.songs.size,
+                    ),
+                    thumbnailUrl = playlist.songs.firstNotNullOfOrNull { it.thumbnailUrl }
+                        .takeUnless { playlist.isLiked },
+                )
+            }
+        }
+        PlaylistPickerSheet(
+            playlists = choices,
+            loading = false,
+            song = null,
+            offline = true,
+            onDismiss = dismiss,
+            onAdd = { picked ->
+                val result = OfflinePlaylists.add(picked.mapTo(HashSet()) { it.playlistId }, targets)
+                showQueueNotice(
+                    when {
+                        result.added > 0 -> context.getString(R.string.song_added_to_playlist)
+                        result.alreadyThere > 0 -> context.getString(R.string.song_already_in_playlist)
+                        else -> context.getString(R.string.failed)
+                    },
+                )
+            },
+            onCreate = { title, _ ->
+                OfflinePlaylists.create(title, targets)
+                showQueueNotice(context.getString(R.string.song_added_to_playlist))
+            },
+        )
+    }
+}
+
+/**
+ * What the Select button's bar does on an album or playlist page. Outside
+ * [BitChordApp] for the same reason as [SelectionPlaylistPickers].
+ */
+@Composable
+private fun detailSelectionFor(
+    page: DetailPage,
+    viewModel: MainViewModel,
+    onDownload: (List<Song>) -> Unit,
+    onAddToPlaylist: (List<Song>) -> Unit,
+): DetailSelection {
+    // Read off the observable map so the trash can appears once the page's
+    // ownership answer arrives.
+    val ownedForSelection by viewModel.playlistOwned.collectAsStateWithLifecycle()
+    val editablePage = if (ownedForSelection[page.browseId] == true) {
+        viewModel.editablePlaylist(page.browseId)
+    } else {
+        null
+    }
+    val removeSelected: ((List<Song>) -> Unit)? = when {
+        editablePage != null -> ({ chosen: List<Song> ->
+            viewModel.removeSongsFromPlaylist(editablePage.browseId, chosen)
+        })
+        OfflinePlaylists.isOfflinePlaylist(page.browseId) -> ({ chosen: List<Song> ->
+            chosen.forEach { OfflinePlaylists.remove(page.browseId, it) }
+        })
+        else -> null
+    }
+    return DetailSelection(
+        onDownload = onDownload,
+        onAddToPlaylist = onAddToPlaylist,
+        onRemoveFromPlaylist = removeSelected,
+    )
+}
