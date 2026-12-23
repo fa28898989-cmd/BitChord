@@ -112,6 +112,8 @@ fun GlassNavBar(
     pull: MiniPlayerPull? = null,
     /** False while the expanded player covers either accessory density. */
     animationsActive: Boolean = true,
+    /** Pulling the now playing bar down and away. Null turns the gesture off. */
+    onDismiss: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     /** Called when the user taps the currently active tab (scroll-to-top). */
     onActiveTabTap: () -> Unit = {},
@@ -169,6 +171,7 @@ fun GlassNavBar(
                     onBlockedControl = onBlockedControl,
                     dock = dock,
                     pull = pull,
+                    onDismiss = onDismiss,
                     modifier = accessoryModifier.then(glassSurface()),
                     autoMixArtwork = autoMixArtwork,
                 )
@@ -191,6 +194,7 @@ fun GlassNavBar(
                     onBlockedControl = onBlockedControl,
                     dock = dock,
                     pull = pull,
+                    onDismiss = onDismiss,
                     modifier = accessoryModifier.fillMaxWidth().then(glassSurface()),
                     autoMixArtwork = autoMixArtwork,
                 )
@@ -313,6 +317,7 @@ private fun GlassNowPlaying(
     onBlockedControl: () -> Unit,
     dock: PlayerDock?,
     pull: MiniPlayerPull?,
+    onDismiss: (() -> Unit)?,
     modifier: Modifier = Modifier,
     autoMixArtwork: (@Composable (String?, Modifier) -> Unit)?,
 ) {
@@ -361,6 +366,7 @@ private fun GlassNowPlaying(
             // Outside the press scale, which it lifts along with everything else.
             .miniPlayerGestures(
                 pull = pull,
+                onDismiss = onDismiss,
                 onNext = {
                     haptics.play(Haptic.SkipNext)
                     onNext()
